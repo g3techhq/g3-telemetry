@@ -1,9 +1,9 @@
 [package]
 name = "g3-telemetry"
-version = "0.1.0"
+version = "0.1.1"
 
 edition = "2024"
-description = "Privacy-safe server telemetry for g3 apps: fixed-shape JSON events, request outcomes and panic locations, never payloads."
+description = "Privacy-safe telemetry for g3 apps: fixed-shape JSON events, request outcomes, panic locations and allow-listed traces, never payloads."
 repository = "https://github.com/g3techhq/g3-telemetry"
 readme = "README.md"
 documentation = "https://docs.rs/g3-telemetry"
@@ -16,16 +16,66 @@ include = ["Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE-MIT", "LICENSE-AP
 name = "g3_telemetry"
 path = "src/lib.rs"
 
+[features]
+default = ["server"]
+# The app server: the logger, request_complete, service events, and trace export
+# (active only when G3_OTLP_ENDPOINT is set).
+server = [
+    "dep:axum",
+    "dep:tracing-subscriber",
+    "dep:opentelemetry",
+    "dep:opentelemetry_sdk",
+    "dep:opentelemetry-otlp",
+    "dep:tracing-opentelemetry",
+    "dep:reqwest",
+    "dep:serde",
+    "dep:serde_json",
+]
+# The app's page (web and hosted builds): traces each server function call and
+# reports the timings to its own server, which forwards them.
+client = [
+    "dep:http",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:js-sys",
+    "dep:web-sys",
+    "dep:wasm-bindgen",
+    "dep:wasm-bindgen-futures",
+]
+
 [dependencies]
-# matched-path: the router's route pattern, never the requested URL.
-axum = { version = "0.8.9", default-features = false, features = ["matched-path"] }
 tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "env-filter", "std"] }
+serde = { version = "1.0.217", features = ["derive"], optional = true }
+serde_json = { version = "1.0.140", optional = true }
+
+# server
+# matched-path: the router's route pattern, never the requested URL.
+axum = { version = "0.8.9", default-features = false, features = ["matched-path", "json"], optional = true }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "env-filter", "std", "registry"], optional = true }
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"], optional = true }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"], optional = true }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"], optional = true }
+tracing-opentelemetry = { version = "0.34.0", default-features = false, optional = true }
+# Forwards the page's spans to the collector as OTLP JSON. Plain HTTP on the
+# private network, so no TLS backend.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "json"], optional = true }
+
+# client
+http = { version = "1", optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+web-sys = { version = "0.3", features = ["Window", "Performance", "Crypto", "Navigator", "Blob", "BlobPropertyBag", "Headers", "Request", "RequestInit", "Response", "EventTarget"], optional = true }
 
 [dev-dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["matched-path", "tokio", "http1"] }
+axum = { version = "0.8.9", default-features = false, features = ["matched-path", "json", "tokio", "http1"] }
 serde_json = "1.0.140"
 tokio = { version = "1.42.0", features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
+
+[package.metadata.docs.rs]
+features = ["server", "client"]
 
 [lints.rust]
 missing_docs = "warn"

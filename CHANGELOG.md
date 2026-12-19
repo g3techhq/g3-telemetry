@@ -6,6 +6,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-19
+
+### Added
+
+- Trace export, when `G3_OTLP_ENDPOINT` is set: a span per request named by
+  method and route pattern, continuing the caller's `traceparent`; `trace_id`
+  on `request_complete`; `Logger::service` names the service.
+- `Traced::traced(name)`: a `db <name>` span around any awaitable, chained on a
+  query before `.await`.
+- `traceparent()`, for clients that propagate the trace (SurrealDB's SDK).
+- `client_spans_router`: receives the page's spans, validates them strictly and
+  forwards them to the collector as `<service>-client`.
+- The `client` feature: the page traces each server function call through
+  `dioxus::fullstack::set_request_hook` and reports `server call` spans with
+  its platform and version.
+
+### Changed
+
+- The server half is now the default `server` feature; depend with
+  `default-features = false` in builds that need only `client`.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

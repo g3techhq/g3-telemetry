@@ -54,7 +54,7 @@ fn sdk_events_and_surrounding_private_span_fields_never_enter_telemetry() {
         tracing::warn!(target: "reqwest", token = "token-canary", "provider-canary");
         let span = tracing::info_span!(target: TARGET, "private-canary", user = "user-canary");
         let _entered = span.enter();
-        completed("/api/v1/profile/{id}", 200, Outcome::Ok, 12);
+        completed("/api/v1/profile/{id}", 200, Outcome::Ok, 12, None);
     });
     assert!(!capture.text().contains("canary"), "{}", capture.text());
     let events = capture.events();
