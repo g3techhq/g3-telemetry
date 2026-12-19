@@ -23,6 +23,7 @@ default = ["server"]
 server = [
     "dep:axum",
     "dep:tracing-subscriber",
+    "dep:tracing-log",
     "dep:opentelemetry",
     "dep:opentelemetry_sdk",
     "dep:opentelemetry-otlp",
@@ -51,7 +52,9 @@ serde_json = { version = "1.0.140", optional = true }
 # server
 # matched-path: the router's route pattern, never the requested URL.
 axum = { version = "0.8.9", default-features = false, features = ["matched-path", "json"], optional = true }
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "env-filter", "std", "registry"], optional = true }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "json", "env-filter", "std", "registry", "tracing-log"], optional = true }
+# Counts warnings from crates that log through `log` rather than `tracing`.
+tracing-log = { version = "0.2", optional = true }
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace"], optional = true }
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace"], optional = true }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["trace", "http-proto", "reqwest-blocking-client"], optional = true }

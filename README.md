@@ -8,9 +8,10 @@ provider's response, and the host's journal keeps whatever reaches it.
 
 | Event | Fields | Emitted by |
 | --- | --- | --- |
-| `request_complete` | `route` (the router's pattern), `status`, `outcome`, `duration_ms` | `request_complete` middleware |
+| `request_complete` | `route` (the router's pattern), `status`, `outcome`, `duration_ms`, `trace_id` when traced, a fault's masked `error` | `request_complete` middleware |
 | `service_event` | `code`, plus `cause` or `status` when given | `event`, `event_cause`, `event_status` |
 | `runtime_panic` | `file`, `line` | the panic hook `init` installs |
+| `library_event` | `library` (module path), `severity`, `count`; never the message | other crates' warnings and errors (`tracing` and `log`), at most one line a minute per module |
 
 g3-platform's Alloy collector forwards exactly these events to Grafana Cloud
 and rebuilds each line from the fields above, so nothing else leaves the host.
@@ -46,6 +47,26 @@ than the status code (Dioxus sends a server function's deliberate refusal as a
 
 Codes and causes are `&'static str` on purpose: write literals, or pick from a
 fixed list. Never format an error, an input or an account into them.
+
+## Errors
+
+Error text is where personal data hides: SurrealDB's messages quote the
+submitted value and the record id ("Database index `email_u` already contains
+'jane@example.com', with record `user:abc`"). `mask_error` keeps what the text
+says about the code and drops what it says about the person:
+
+> Database index `email_u` already contains '…', with record `user:…`
+
+It masks quoted values, record ids in backticks, email addresses, URLs past
+their host, numbers of four or more digits and token-like words, and cuts the
+text at 300 characters. `fault_detail(&mut response, raw)` attaches a server
+fault's text, masked, so `request_complete` puts it on the request's span
+(`error.message`) and log line (`error`). Call it from the middleware that sees
+the raw failure, such as an app's `api_errors`.
+
+SurrealDB reports a failed statement inside a successful RPC call, so its own
+spans show no error for the common cases (unique index, field check, type);
+the app's fault detail is where those appear.
 
 ## Traces
 

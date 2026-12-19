@@ -54,7 +54,7 @@ fn sdk_events_and_surrounding_private_span_fields_never_enter_telemetry() {
         tracing::warn!(target: "reqwest", token = "token-canary", "provider-canary");
         let span = tracing::info_span!(target: TARGET, "private-canary", user = "user-canary");
         let _entered = span.enter();
-        completed("/api/v1/profile/{id}", 200, Outcome::Ok, 12, None);
+        completed("/api/v1/profile/{id}", 200, Outcome::Ok, 12, None, None);
     });
     assert!(!capture.text().contains("canary"), "{}", capture.text());
     let events = capture.events();
@@ -236,5 +236,32 @@ async fn a_marked_outcome_overrides_the_status() {
             (json!("/failed"), json!("fault")),
             (json!("unmatched"), json!("refused")),
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_fault_detail_reaches_the_log_masked() {
+    use axum::{response::IntoResponse, routing::get};
+    let capture = Capture::default();
+    let failed = || async {
+        let mut response = StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        fault_detail(
+            &mut response,
+            "Database index `email_u` already contains 'leak-canary@example.com', with record `user:leakcanary`",
+        );
+        response
+    };
+    let app = traced(axum::Router::new().route("/failed", get(failed)), &capture);
+    serve(
+        app,
+        "GET /failed HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n".into(),
+    )
+    .await;
+    assert!(!capture.text().contains("canary"), "{}", capture.text());
+    let fields = &capture.events()[0]["fields"];
+    assert_eq!(fields["outcome"], "fault");
+    assert_eq!(
+        fields["error"],
+        "Database index `email_u` already contains '…', with record `user:…`"
     );
 }

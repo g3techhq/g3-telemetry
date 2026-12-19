@@ -8,9 +8,10 @@
 //!
 //! | Event | Fields | Emitted by |
 //! | --- | --- | --- |
-//! | `request_complete` | `route`, `status`, `outcome`, `duration_ms`, and `trace_id` when traced | [`request_complete`] |
+//! | `request_complete` | `route`, `status`, `outcome`, `duration_ms`, `trace_id` when traced, and a fault's masked `error` ([`fault_detail`]) | [`request_complete`] |
 //! | `service_event` | `code`, and `cause` or `status` when given | [`event`], [`event_cause`], [`event_status`] |
 //! | `runtime_panic` | `file`, `line` | the panic hook [`init`] installs |
+//! | `library_event` | `library` (module path), `severity`, `count`; never the message | other crates' warnings and errors, at most once a minute per module |
 //!
 //! With `G3_OTLP_ENDPOINT` set, the server also exports traces: a span per
 //! request (named by method and route pattern, continuing the page's trace), a
@@ -40,6 +41,14 @@ pub const TARGET: &str = "g3::telemetry";
 mod server;
 #[cfg(feature = "server")]
 pub use server::*;
+
+#[cfg(feature = "server")]
+mod library;
+
+#[cfg(feature = "server")]
+mod mask;
+#[cfg(feature = "server")]
+pub use mask::mask_error;
 
 #[cfg(feature = "server")]
 mod trace;

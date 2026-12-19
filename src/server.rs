@@ -53,8 +53,9 @@ impl Logger {
         self
     }
 
-    /// Installs the logger, the panic hook and, when `G3_OTLP_ENDPOINT` is set,
-    /// trace export.
+    /// Installs the logger, the panic hook, the count of other crates'
+    /// warnings and errors (`library_event`) and, when `G3_OTLP_ENDPOINT` is
+    /// set, trace export.
     ///
     /// # Panics
     ///
@@ -65,7 +66,16 @@ impl Logger {
         let traces = crate::trace::layer(name, version);
         let subscriber = tracing_subscriber::registry()
             .with(log_layer(std::io::stderr, &filter))
+            .with(
+                crate::library::LibraryEvents::new(std::io::stderr)
+                    .with_filter(tracing_subscriber::filter::LevelFilter::WARN),
+            )
             .with(traces);
+        // Crates that log through `log`: their warnings and errors reach the
+        // count too. Fails harmlessly when another logger is already installed.
+        let _ = tracing_log::LogTracer::builder()
+            .with_max_level(tracing_log::log::LevelFilter::Warn)
+            .init();
         tracing::subscriber::set_global_default(subscriber)
             // The error's text is fixed by tracing and carries no payload.
             .unwrap_or_else(|_| panic!("Failed to install the privacy-safe runtime logger."));
@@ -197,15 +207,43 @@ impl Outcome {
     }
 }
 
-fn completed(route: &str, status: u16, outcome: Outcome, duration_ms: u64, trace_id: Option<&str>) {
+/// A fault's error text, masked by [`crate::mask_error`], attached with
+/// [`fault_detail`].
+#[derive(Clone, Debug)]
+struct FaultDetail(String);
+
+/// Attaches a server fault's error text to its response, masked by
+/// [`crate::mask_error`]: `request_complete` puts it on the request's span
+/// (`error.message`) and log line (`error`). For the middleware that sees the
+/// raw failure before the client does, such as an app's `api_errors`.
+pub fn fault_detail(response: &mut Response, raw: &str) {
+    response
+        .extensions_mut()
+        .insert(FaultDetail(crate::mask_error(raw)));
+}
+
+fn completed(
+    route: &str,
+    status: u16,
+    outcome: Outcome,
+    duration_ms: u64,
+    trace_id: Option<&str>,
+    error: Option<&str>,
+) {
     let outcome = outcome.as_str();
-    match trace_id {
-        // Links the line to its trace. A trace id is random and new for each
-        // request the page makes, so it cannot follow a person across visits.
-        Some(trace_id) => tracing::info!(
+    // A trace id is random and new for each request the page makes, so it
+    // cannot follow a person across visits; the error is already masked.
+    match (trace_id, error) {
+        (Some(trace_id), Some(error)) => tracing::info!(
+            target: TARGET, route, status, outcome, duration_ms, trace_id, error, "request_complete"
+        ),
+        (Some(trace_id), None) => tracing::info!(
             target: TARGET, route, status, outcome, duration_ms, trace_id, "request_complete"
         ),
-        None => {
+        (None, Some(error)) => tracing::info!(
+            target: TARGET, route, status, outcome, duration_ms, error, "request_complete"
+        ),
+        (None, None) => {
             tracing::info!(target: TARGET, route, status, outcome, duration_ms, "request_complete")
         }
     }
@@ -233,6 +271,7 @@ pub async fn request_complete(request: Request, next: Next) -> Response {
         http.request.method = %method,
         http.route = %route,
         http.response.status_code = tracing::field::Empty,
+        error.message = tracing::field::Empty,
     );
     crate::trace::continue_trace(&span, request.headers());
     let started = Instant::now();
@@ -246,12 +285,20 @@ pub async fn request_complete(request: Request, next: Next) -> Response {
     if outcome == Outcome::Fault {
         span.record("otel.status_code", "ERROR");
     }
+    let error = response
+        .extensions()
+        .get::<FaultDetail>()
+        .map(|detail| detail.0.clone());
+    if let Some(error) = &error {
+        span.record("error.message", error.as_str());
+    }
     completed(
         &route,
         response.status().as_u16(),
         outcome,
         started.elapsed().as_millis().min(u64::MAX as u128) as u64,
         crate::trace::trace_id(&span).as_deref(),
+        error.as_deref(),
     );
     response
 }

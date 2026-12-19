@@ -18,6 +18,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `traceparent()`, for clients that propagate the trace (SurrealDB's SDK).
 - `client_spans_router`: receives the page's spans, validates them strictly and
   forwards them to the collector as `<service>-client`.
+- `library_event`: other crates' warnings and errors (through `tracing` and
+  `log`), counted by module and level, never their text, at most once a minute
+  per module.
+- `mask_error` and `fault_detail`: a server fault's error text, masked (quoted
+  values, record ids, addresses, URLs past the host, long numbers, tokens),
+  on the request's span as `error.message` and its log line as `error`.
 - The `client` feature: the page traces each server function call through
   `dioxus::fullstack::set_request_hook` and reports `server call` spans with
   its platform and version.
