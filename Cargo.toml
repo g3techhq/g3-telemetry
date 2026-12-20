@@ -1,6 +1,6 @@
 [package]
 name = "g3-telemetry"
-version = "0.1.1"
+version = "0.1.2"
 
 edition = "2024"
 description = "Privacy-safe telemetry for g3 apps: fixed-shape JSON events, request outcomes, panic locations and allow-listed traces, never payloads."

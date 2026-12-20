@@ -265,3 +265,29 @@ async fn a_fault_detail_reaches_the_log_masked() {
         "Database index `email_u` already contains '…', with record `user:…`"
     );
 }
+
+#[test]
+fn only_refusals_faults_slow_requests_and_a_sample_get_a_line() {
+    use std::sync::atomic::AtomicU64;
+
+    let seen = AtomicU64::new(0);
+    let fast_ok: usize = (0..1000)
+        .filter(|_| worth_a_line(Outcome::Ok, 5, 100, &seen))
+        .count();
+    assert_eq!(fast_ok, 10, "one in a hundred fast successes");
+    for outcome in [Outcome::Refused, Outcome::Fault] {
+        assert!(
+            (0..50).all(|_| worth_a_line(outcome, 5, 100, &seen)),
+            "{outcome:?}"
+        );
+    }
+    assert!(
+        (0..50).all(|_| worth_a_line(Outcome::Ok, SLOW_MS, 100, &seen)),
+        "slow"
+    );
+    let every = AtomicU64::new(0);
+    assert!(
+        (0..50).all(|_| worth_a_line(Outcome::Ok, 5, 1, &every)),
+        "a sample of one logs all"
+    );
+}

@@ -7,7 +7,12 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use std::{future::IntoFuture, panic::Location, time::Instant};
+use std::{
+    future::IntoFuture,
+    panic::Location,
+    sync::atomic::{AtomicU64, Ordering},
+    time::Instant,
+};
 use tracing::{Instrument, instrument::Instrumented};
 use tracing_subscriber::{EnvFilter, Layer, fmt::MakeWriter, layer::SubscriberExt};
 
@@ -292,15 +297,46 @@ pub async fn request_complete(request: Request, next: Next) -> Response {
     if let Some(error) = &error {
         span.record("error.message", error.as_str());
     }
-    completed(
-        &route,
-        response.status().as_u16(),
-        outcome,
-        started.elapsed().as_millis().min(u64::MAX as u128) as u64,
-        crate::trace::trace_id(&span).as_deref(),
-        error.as_deref(),
-    );
+    let duration_ms = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+    if worth_a_line(outcome, duration_ms, OK_SAMPLE, &OK_SEEN) {
+        completed(
+            &route,
+            response.status().as_u16(),
+            outcome,
+            duration_ms,
+            crate::trace::trace_id(&span).as_deref(),
+            error.as_deref(),
+        );
+    }
     response
+}
+
+/// A request at least this slow is always logged.
+pub(crate) const SLOW_MS: u64 = 1000;
+
+/// One in this many fast, successful requests is logged in a release build;
+/// a debug build logs every one, for local work. Counting requests is the
+/// span metrics' job (g3-platform's Alloy derives exact rates, errors and
+/// latencies from every request's span), so a line per request only cost
+/// the host: each passes through Docker, journald and Alloy.
+const OK_SAMPLE: u64 = if cfg!(debug_assertions) { 1 } else { 100 };
+
+static OK_SEEN: AtomicU64 = AtomicU64::new(0);
+
+/// Whether a finished request gets a `request_complete` line: every refusal,
+/// fault and slow request, and one in `sample` of the rest, counted rather
+/// than random so the sample is even.
+pub(crate) fn worth_a_line(
+    outcome: Outcome,
+    duration_ms: u64,
+    sample: u64,
+    seen: &AtomicU64,
+) -> bool {
+    if outcome != Outcome::Ok || duration_ms >= SLOW_MS {
+        return true;
+    }
+    seen.fetch_add(1, Ordering::Relaxed)
+        .is_multiple_of(sample.max(1))
 }
 
 /// Names a database query in traces: `db.query(..).bind(..).traced("lists.mine").await`.

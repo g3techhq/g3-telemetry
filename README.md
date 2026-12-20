@@ -8,7 +8,7 @@ provider's response, and the host's journal keeps whatever reaches it.
 
 | Event | Fields | Emitted by |
 | --- | --- | --- |
-| `request_complete` | `route` (the router's pattern), `status`, `outcome`, `duration_ms`, `trace_id` when traced, a fault's masked `error` | `request_complete` middleware |
+| `request_complete` | `route` (the router's pattern), `status`, `outcome`, `duration_ms`, `trace_id` when traced, a fault's masked `error` | `request_complete` middleware: every refused, failed and slow (1 s or more) request, one in a hundred of the rest (every request in a debug build). Count requests with span metrics, not these lines |
 | `service_event` | `code`, plus `cause` or `status` when given | `event`, `event_cause`, `event_status` |
 | `runtime_panic` | `file`, `line` | the panic hook `init` installs |
 | `library_event` | `library` (module path), `severity`, `count`; never the message | other crates' warnings and errors (`tracing` and `log`), at most one line a minute per module |
@@ -20,7 +20,7 @@ and rebuilds each line from the fields above, so nothing else leaves the host.
 
 ```toml
 [dependencies]
-g3-telemetry = { version = "0.1.1", default-features = false }
+g3-telemetry = { version = "0.1.2", default-features = false }
 
 [features]
 server = ["g3-telemetry/server"]

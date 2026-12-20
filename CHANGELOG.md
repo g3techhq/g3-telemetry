@@ -6,6 +6,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-20
+
+### Changed
+
+- `request_complete` writes a line only for refused, failed and slow (1 s or
+  more) requests, and one in a hundred of the rest, counted so the sample is
+  even. Debug builds still log every request. Each line passed through
+  Docker, journald and Alloy, a third of a two-core host's CPU at 1,600 users
+  on staging; request rates, errors and latencies now come from the spans
+  (g3-platform's Alloy derives them from every request's span, before trace
+  sampling). The request's span is unchanged.
+
 ## [0.1.1] - 2026-12-19
 
 ### Added
